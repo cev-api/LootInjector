@@ -331,7 +331,11 @@ public final class LootInjectorPlugin extends JavaPlugin implements CommandExecu
     }
 
     private @Nullable ItemStack parseStackFromArgs(@NotNull CommandSender sender, @NotNull String[] args, int materialArgIndex) {
-        Material material = Material.matchMaterial(args[materialArgIndex], true);
+        Material material = Material.matchMaterial(args[materialArgIndex]);
+        if (material == null) {
+            // Legacy names are a fallback only: resolving them initializes Paper's legacy material tables.
+            material = Material.matchMaterial(args[materialArgIndex], true);
+        }
         if (material == null || material.isAir()) {
             sender.sendMessage(Component.text("Unknown item_id/material: " + args[materialArgIndex], NamedTextColor.RED));
             return null;

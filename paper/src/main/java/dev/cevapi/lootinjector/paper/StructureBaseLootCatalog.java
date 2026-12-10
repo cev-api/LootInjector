@@ -623,16 +623,18 @@ final class StructureBaseLootCatalog {
         try (Stream<Path> files = Files.walk(folder)) {
             files.filter(Files::isRegularFile)
                     .forEach(path -> {
-                        String normalized = path.toString().replace((char) 92, '/');
-                        ingestStructurePath(normalized);
-                        ingestMobLootPath(normalized);
-                        if (!isLootTableJsonPath(normalized)) {
-                            return;
-                        }
-                        try (InputStream in = Files.newInputStream(path)) {
-                            int dataIdx = normalized.lastIndexOf("/data/");
-                            if (dataIdx >= 0) {
-                                ingestLootTableJson(normalized.substring(dataIdx + 1), in);
+                        try {
+                            String normalized = path.toString().replace((char) 92, '/');
+                            ingestStructurePath(normalized);
+                            ingestMobLootPath(normalized);
+                            if (!isLootTableJsonPath(normalized)) {
+                                return;
+                            }
+                            try (InputStream in = Files.newInputStream(path)) {
+                                int dataIdx = normalized.lastIndexOf("/data/");
+                                if (dataIdx >= 0) {
+                                    ingestLootTableJson(normalized.substring(dataIdx + 1), in);
+                                }
                             }
                         } catch (Throwable ignored) {
                         }
@@ -646,14 +648,19 @@ final class StructureBaseLootCatalog {
             java.util.Enumeration<JarEntry> entries = jar.entries();
             while (entries.hasMoreElements()) {
                 JarEntry entry = entries.nextElement();
-                String name = entry.getName();
-                ingestStructurePath(name);
-                ingestMobLootPath(name);
-                if (!isLootTableJsonPath(name)) {
+                if (entry.isDirectory()) {
                     continue;
                 }
-                try (InputStream in = jar.getInputStream(entry)) {
-                    ingestLootTableJson(name, in);
+                try {
+                    String name = entry.getName();
+                    ingestStructurePath(name);
+                    ingestMobLootPath(name);
+                    if (!isLootTableJsonPath(name)) {
+                        continue;
+                    }
+                    try (InputStream in = jar.getInputStream(entry)) {
+                        ingestLootTableJson(name, in);
+                    }
                 } catch (Throwable ignored) {
                 }
             }
@@ -664,6 +671,9 @@ final class StructureBaseLootCatalog {
     private void ingestMobLootPath(@NotNull String rawPath) {
         String path = rawPath.replace((char) 92, '/');
         String lowered = path.toLowerCase(Locale.ROOT);
+        if (!lowered.endsWith(".json")) {
+            return;
+        }
         int dataIndex = lowered.indexOf("data/");
         int entityIndex = lowered.indexOf("/loot_table/entity/");
         int entitiesIndex = lowered.indexOf("/loot_table/entities/");
@@ -678,11 +688,12 @@ final class StructureBaseLootCatalog {
         } else {
             return;
         }
-        if (dataIndex < 0 || markerIndex <= dataIndex + "data/".length()) {
+        int pathEnd = path.length() - ".json".length();
+        if (dataIndex < 0 || markerIndex <= dataIndex + "data/".length() || pathEnd < markerIndex + marker.length()) {
             return;
         }
         String namespace = path.substring(dataIndex + "data/".length(), markerIndex);
-        String mobPath = path.substring(markerIndex + marker.length(), path.length() - ".json".length());
+        String mobPath = path.substring(markerIndex + marker.length(), pathEnd);
         if (!namespace.isBlank() && !namespace.contains("/") && !mobPath.isBlank()) {
             datapackMobIds.add(namespace.toLowerCase(Locale.ROOT) + ":" + mobPath.toLowerCase(Locale.ROOT));
         }

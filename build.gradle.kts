@@ -4,7 +4,7 @@ plugins {
 
 allprojects {
     group = "dev.cevapi.lootinjector"
-    version = "0.0.3"
+    version = "0.0.4"
 }
 
 subprojects {
@@ -16,8 +16,9 @@ subprojects {
         }
     }
 
+    // Paper 1.21.11 runs on Java 21, so keep bytecode at 21 to share one jar between 1.21.11 and 26.4.
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
-        options.release.set(25)
+        options.release.set(21)
     }
 }

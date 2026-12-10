@@ -1,15 +1,16 @@
 package dev.cevapi.lootinjector.fabric;
 
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.cevapi.lootinjector.common.TargetKey;
 import dev.cevapi.lootinjector.common.TargetType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.loot.v3.LootTableEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -40,7 +41,8 @@ public final class LootInjectorFabricMod implements ModInitializer {
     @Override
     public void onInitialize() {
         this.store = new FabricRuleStore(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
-        this.store.load();
+        // Item data components are not bound yet during mod init, so resolved item stacks must wait for server start.
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> this.store.load());
 
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> {
             LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("lootinjector")
@@ -51,15 +53,15 @@ public final class LootInjectorFabricMod implements ModInitializer {
                                 return 1;
                             }))
                     .then(Commands.literal("search")
-                            .then(Commands.argument("type", StringArgumentType.word())
-                                    .then(Commands.argument("query", StringArgumentType.greedyString())
+                            .then(Commands.argument("type", StringArgument.word())
+                                    .then(Commands.argument("query", StringArgument.greedyString())
                                             .executes(context -> {
-                                                TargetType type = TargetType.fromString(StringArgumentType.getString(context, "type"));
+                                                TargetType type = TargetType.fromString(StringArgument.getString(context, "type"));
                                                 if (type == null) {
                                                     context.getSource().sendFailure(Component.literal("Unknown type. Use structure|loot_table|mob|villager|enchant_table"));
                                                     return 0;
                                                 }
-                                                String query = StringArgumentType.getString(context, "query");
+                                                String query = StringArgument.getString(context, "query");
                                                 java.util.List<String> matches = switch (type) {
                                                     case STRUCTURE -> store.searchStructures(query);
                                                     case LOOT_TABLE -> store.searchLootTables(query);
@@ -75,19 +77,19 @@ public final class LootInjectorFabricMod implements ModInitializer {
                                                 return 1;
                                             }))))
                     .then(Commands.literal("add")
-                            .then(Commands.argument("type", StringArgumentType.word())
-                                    .then(Commands.argument("id", StringArgumentType.word())
-                                            .then(Commands.argument("chance", DoubleArgumentType.doubleArg(0.0D, 100.0D))
-                                                    .then(Commands.argument("item_id", StringArgumentType.word())
+                            .then(Commands.argument("type", StringArgument.word())
+                                    .then(Commands.argument("id", StringArgument.string())
+                                            .then(Commands.argument("chance", DoubleArgument.doubleArg(0.0D, 100.0D))
+                                                    .then(Commands.argument("item_id", StringArgument.string())
                                                             .executes(context -> {
-                                                                TargetType type = TargetType.fromString(StringArgumentType.getString(context, "type"));
+                                                                TargetType type = TargetType.fromString(StringArgument.getString(context, "type"));
                                                                 if (type == null) {
                                                                     context.getSource().sendFailure(Component.literal("Unknown type. Use structure|loot_table|mob|villager|enchant_table"));
                                                                     return 0;
                                                                 }
-                                                                String id = StringArgumentType.getString(context, "id");
-                                                                double chance = DoubleArgumentType.getDouble(context, "chance");
-                                                                String itemId = StringArgumentType.getString(context, "item_id");
+                                                                String id = StringArgument.getString(context, "id");
+                                                                double chance = DoubleArgument.getDouble(context, "chance");
+                                                                String itemId = StringArgument.getString(context, "item_id");
                                                                 Identifier parsed = Identifier.tryParse(itemId);
                                                                 if (parsed == null || BuiltInRegistries.ITEM.getOptional(parsed).isEmpty()) {
                                                                     context.getSource().sendFailure(Component.literal("Unknown item id: " + itemId));
@@ -99,11 +101,11 @@ public final class LootInjectorFabricMod implements ModInitializer {
                                                                 return 1;
                                                             }))))))
                     .then(Commands.literal("addhand")
-                            .then(Commands.argument("type", StringArgumentType.word())
-                                    .then(Commands.argument("id", StringArgumentType.word())
-                                            .then(Commands.argument("chance", DoubleArgumentType.doubleArg(0.0D, 100.0D))
+                            .then(Commands.argument("type", StringArgument.word())
+                                    .then(Commands.argument("id", StringArgument.string())
+                                            .then(Commands.argument("chance", DoubleArgument.doubleArg(0.0D, 100.0D))
                                                     .executes(context -> {
-                                                        TargetType type = TargetType.fromString(StringArgumentType.getString(context, "type"));
+                                                        TargetType type = TargetType.fromString(StringArgument.getString(context, "type"));
                                                         if (type == null) {
                                                             context.getSource().sendFailure(Component.literal("Unknown type. Use structure|loot_table|mob|villager|enchant_table"));
                                                             return 0;
@@ -119,38 +121,38 @@ public final class LootInjectorFabricMod implements ModInitializer {
                                                             return 0;
                                                         }
                                                         String itemId = BuiltInRegistries.ITEM.getKey(hand.getItem()).toString();
-                                                        String targetKey = TargetKey.of(type, StringArgumentType.getString(context, "id"));
-                                                        double chance = DoubleArgumentType.getDouble(context, "chance");
+                                                        String targetKey = TargetKey.of(type, StringArgument.getString(context, "id"));
+                                                        double chance = DoubleArgument.getDouble(context, "chance");
                                                         store.addRule(targetKey, "CUSTOM", chance, itemId);
                                                         context.getSource().sendSuccess(() -> Component.literal("Added main-hand item to " + targetKey), false);
                                                         return 1;
                                                     })))))
                     .then(Commands.literal("block")
-                            .then(Commands.argument("type", StringArgumentType.word())
-                                    .then(Commands.argument("id", StringArgumentType.word())
-                                            .then(Commands.argument("item_id", StringArgumentType.word())
+                            .then(Commands.argument("type", StringArgument.word())
+                                    .then(Commands.argument("id", StringArgument.string())
+                                            .then(Commands.argument("item_id", StringArgument.string())
                                                     .executes(context -> {
-                                                        TargetType type = TargetType.fromString(StringArgumentType.getString(context, "type"));
+                                                        TargetType type = TargetType.fromString(StringArgument.getString(context, "type"));
                                                         if (type == null) {
                                                             context.getSource().sendFailure(Component.literal("Unknown type. Use structure|loot_table|mob|villager|enchant_table"));
                                                             return 0;
                                                         }
-                                                        String itemId = StringArgumentType.getString(context, "item_id");
+                                                        String itemId = StringArgument.getString(context, "item_id");
                                                         Identifier parsed = Identifier.tryParse(itemId);
                                                         if (parsed == null || BuiltInRegistries.ITEM.getOptional(parsed).isEmpty()) {
                                                             context.getSource().sendFailure(Component.literal("Unknown item id: " + itemId));
                                                             return 0;
                                                         }
-                                                        String targetKey = TargetKey.of(type, StringArgumentType.getString(context, "id"));
+                                                        String targetKey = TargetKey.of(type, StringArgument.getString(context, "id"));
                                                         store.addRule(targetKey, "REMOVE", 100.0D, itemId);
                                                         context.getSource().sendSuccess(() -> Component.literal("Added remove/block rule to " + targetKey), false);
                                                         return 1;
                                                     })))))
                     .then(Commands.literal("blockhand")
-                            .then(Commands.argument("type", StringArgumentType.word())
-                                    .then(Commands.argument("id", StringArgumentType.word())
+                            .then(Commands.argument("type", StringArgument.word())
+                                    .then(Commands.argument("id", StringArgument.string())
                                             .executes(context -> {
-                                                TargetType type = TargetType.fromString(StringArgumentType.getString(context, "type"));
+                                                TargetType type = TargetType.fromString(StringArgument.getString(context, "type"));
                                                 if (type == null) {
                                                     context.getSource().sendFailure(Component.literal("Unknown type. Use structure|loot_table|mob|villager|enchant_table"));
                                                     return 0;
@@ -166,21 +168,21 @@ public final class LootInjectorFabricMod implements ModInitializer {
                                                     return 0;
                                                 }
                                                 String itemId = BuiltInRegistries.ITEM.getKey(hand.getItem()).toString();
-                                                String targetKey = TargetKey.of(type, StringArgumentType.getString(context, "id"));
+                                                String targetKey = TargetKey.of(type, StringArgument.getString(context, "id"));
                                                 store.addRule(targetKey, "REMOVE", 100.0D, itemId);
                                                 context.getSource().sendSuccess(() -> Component.literal("Added remove/block rule to " + targetKey), false);
                                                 return 1;
                                             }))))
                     .then(Commands.literal("clear")
-                            .then(Commands.argument("type", StringArgumentType.word())
-                                    .then(Commands.argument("id", StringArgumentType.word())
+                            .then(Commands.argument("type", StringArgument.word())
+                                    .then(Commands.argument("id", StringArgument.string())
                                             .executes(context -> {
-                                                TargetType type = TargetType.fromString(StringArgumentType.getString(context, "type"));
+                                                TargetType type = TargetType.fromString(StringArgument.getString(context, "type"));
                                                 if (type == null) {
                                                     context.getSource().sendFailure(Component.literal("Unknown type. Use structure|loot_table|mob|villager|enchant_table"));
                                                     return 0;
                                                 }
-                                                String targetKey = TargetKey.of(type, StringArgumentType.getString(context, "id"));
+                                                String targetKey = TargetKey.of(type, StringArgument.getString(context, "id"));
                                                 store.clearTarget(targetKey);
                                                 context.getSource().sendSuccess(() -> Component.literal("Cleared " + targetKey), false);
                                                 return 1;
@@ -354,7 +356,7 @@ public final class LootInjectorFabricMod implements ModInitializer {
             for (Map.Entry<?, ?> entry : map.entrySet()) {
                 if (!(entry.getKey() instanceof Structure structure)
                         || !(entry.getValue() instanceof net.minecraft.world.level.levelgen.structure.StructureStart start)
-                        || !start.isValid()) {
+                        || start.getPieces().isEmpty()) {
                     continue;
                 }
                 String id = registry.getKey(structure).toString();
@@ -369,7 +371,7 @@ public final class LootInjectorFabricMod implements ModInitializer {
 
     private Set<String> structuresAtLootContext(LootContext lootContext) {
         Set<String> out = new LinkedHashSet<>();
-        Vec3 origin = lootContext.getOptionalParameter(LootContextParams.ORIGIN);
+        Vec3 origin = lootContext.getOptional(LootContextParams.ORIGIN);
         if (origin == null) {
             return out;
         }
@@ -383,7 +385,7 @@ public final class LootInjectorFabricMod implements ModInitializer {
             for (Map.Entry<Structure, net.minecraft.world.level.levelgen.structure.StructureStart> entry
                     : chunk.getAllStarts().entrySet()) {
                 var start = entry.getValue();
-                if (start != null && start.isValid()
+                if (start != null && !start.getPieces().isEmpty()
                         && start.getBoundingBox().isInside(blockX, blockY, blockZ)) {
                     out.add(registry.getKey(entry.getKey()).toString().toLowerCase(Locale.ROOT));
                 }
@@ -558,16 +560,21 @@ public final class LootInjectorFabricMod implements ModInitializer {
     }
 
     /*
-     * Some mappings stringify ResourceKey as: ResourceKey[minecraft:loot_table / minecraft:chests/xxx]
-     * Extract the right-side identifier robustly.
+     * Some mappings stringify ResourceKey as: ResourceKey[minecraft:loot_table / minecraft:chests/xxx].
+     * Plain keys already look like minecraft:chests/xxx, so only strip the registry prefix when present.
      */
     private static String extractResourceId(String raw) {
         String work = raw == null ? "" : raw.trim();
-        int slash = work.lastIndexOf('/');
-        if (slash >= 0 && slash + 1 < work.length()) {
-            work = work.substring(slash + 1);
+        if (work.startsWith("ResourceKey[")) {
+            work = work.substring("ResourceKey[".length());
         }
-        work = work.replace("]", "").trim();
-        return work;
+        if (work.endsWith("]")) {
+            work = work.substring(0, work.length() - 1);
+        }
+        int separator = work.lastIndexOf(" / ");
+        if (separator >= 0) {
+            work = work.substring(separator + 3);
+        }
+        return work.trim();
     }
 }

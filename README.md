@@ -10,6 +10,11 @@ LootInjector is a Paper plugin + Fabric mod that gives you one place to control 
 - `fabric/`: Fabric server mod with command workflow + loot runtime injection.
 - `common/`: shared `TargetType`, `TargetKey`, search helpers.
 
+## Supported Versions
+
+- Paper: 1.21.11 and newer, including 26.4 (one jar, built against the 1.21.11 API).
+- Fabric: Minecraft 26.4 with Fabric Loader 0.20.1+ and Fabric API.
+
 ## Supported Targets
 
 - `Structure` targets
@@ -18,6 +23,33 @@ LootInjector is a Paper plugin + Fabric mod that gives you one place to control 
 - `Villager` trades
 - `Enchant table` books
 - Trial chamber vault aliases
+
+### Trial Chamber Vaults
+
+Both regular and ominous vaults are supported. Vault loot is ejected through a different code path than container loot, so LootInjector hooks it separately (Paper: `BlockDispenseLootEvent`, Fabric: `LootTableEvents.MODIFY_DROPS`).
+
+| Vault | Structure target | Loot table target |
+|---|---|---|
+| Regular | `structure:minecraft:trial_chambers_vault` | `loot_table:minecraft:chests/trial_chambers/reward` |
+| Ominous | `structure:minecraft:trial_chambers_ominous_vault` | `loot_table:minecraft:chests/trial_chambers/reward_ominous` |
+
+The vault aliases also cover the nested roll tables (`reward_common`, `reward_rare`, `reward_unique`, and the `reward_ominous_*` equivalents), so one alias controls everything a vault can eject. Targeting the whole `minecraft:trial_chambers` structure also applies to vaults placed inside the structure.
+
+Paper:
+
+```
+/lootinjector add structure minecraft:trial_chambers_vault 100 minecraft:diamond
+/lootinjector add structure minecraft:trial_chambers_ominous_vault 100 minecraft:emerald
+/lootinjector block structure minecraft:trial_chambers_vault minecraft:arrow
+```
+
+Fabric (ids containing `:` need quotes):
+
+```
+/lootinjector add structure "minecraft:trial_chambers_vault" 100 "minecraft:diamond"
+/lootinjector add structure "minecraft:trial_chambers_ominous_vault" 100 "minecraft:emerald"
+/lootinjector block structure "minecraft:trial_chambers_vault" "minecraft:arrow"
+```
 
 ## Feature Parity Matrix
 
@@ -83,6 +115,13 @@ Base command: `/lootinjector`
   - Paging + clear rules
 
 ## Fabric
+
+### Commands
+
+Fabric uses Brigadier string arguments, so wrap namespaced ids in quotes:
+
+- `/lootinjector add loot_table "minecraft:chests/simple_dungeon" 100 "minecraft:diamond"`
+- `/lootinjector block loot_table "minecraft:chests/simple_dungeon" "minecraft:iron_ingot"`
 
 ### Runtime
 

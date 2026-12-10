@@ -19,6 +19,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockDispenseLootEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.VillagerAcquireTradeEvent;
@@ -112,10 +113,32 @@ public final class StructureRuntimeInjector implements Listener {
         if (event.getLootTable() == null || event.getLootTable().getKey() == null) {
             return;
         }
-        String lootTableId = event.getLootTable().getKey().toString().toLowerCase(Locale.ROOT);
-        String targetKey = TargetKey.of(TargetType.LOOT_TABLE, lootTableId);
         List<ItemStack> loot = new ArrayList<>(event.getLoot());
+        applyLootTableRules(event.getLootTable().getKey().toString().toLowerCase(Locale.ROOT), loot);
+        if (event.getLootContext() != null) {
+            applyStructureRulesAt(event.getLootContext().getLocation(), loot);
+        }
+        event.setLoot(loot);
+    }
 
+    /**
+     * Vaults and trial spawners eject loot with {@code LootTable#getRandomItems} instead of filling a
+     * container, so they never fire {@link LootGenerateEvent}. Paper exposes their loot through
+     * {@link BlockDispenseLootEvent} instead.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBlockDispenseLoot(@NotNull BlockDispenseLootEvent event) {
+        if (event.getLootTable() == null || event.getLootTable().getKey() == null) {
+            return;
+        }
+        List<ItemStack> loot = new ArrayList<>(event.getDispensedLoot());
+        applyLootTableRules(event.getLootTable().getKey().toString().toLowerCase(Locale.ROOT), loot);
+        applyStructureRulesAt(event.getBlock().getLocation(), loot);
+        event.setDispensedLoot(loot);
+    }
+
+    private void applyLootTableRules(@NotNull String lootTableId, @NotNull List<ItemStack> loot) {
+        String targetKey = TargetKey.of(TargetType.LOOT_TABLE, lootTableId);
         if (store.hasProfile(targetKey)) {
             applyRules(targetKey, loot);
         }
@@ -126,32 +149,33 @@ public final class StructureRuntimeInjector implements Listener {
                 applyRules(structureTarget, loot);
             }
         }
+    }
 
-        if (event.getLootContext() != null && event.getLootContext().getLocation() != null) {
-            org.bukkit.Location location = event.getLootContext().getLocation();
-            World world = location.getWorld();
-            for (Structure structure : plugin.structureRegistry()) {
-                boolean inside = false;
-                if (world != null) {
-                    for (GeneratedStructure generated : world.getStructures(
-                            location.getBlockX() >> 4, location.getBlockZ() >> 4, structure)) {
-                        if (generated.getBoundingBox().contains(location.getX(), location.getY(), location.getZ())) {
-                            inside = true;
-                            break;
-                        }
-                    }
+    private void applyStructureRulesAt(@Nullable org.bukkit.Location location, @NotNull List<ItemStack> loot) {
+        if (location == null) {
+            return;
+        }
+        World world = location.getWorld();
+        if (world == null) {
+            return;
+        }
+        for (Structure structure : plugin.structureRegistry()) {
+            boolean inside = false;
+            for (GeneratedStructure generated : world.getStructures(
+                    location.getBlockX() >> 4, location.getBlockZ() >> 4, structure)) {
+                if (generated.getBoundingBox().contains(location.getX(), location.getY(), location.getZ())) {
+                    inside = true;
+                    break;
                 }
-                if (inside) {
-                    String structureId = structure.getKey().toString().toLowerCase(Locale.ROOT);
-                    String structureTarget = TargetKey.of(TargetType.STRUCTURE, structureId);
-                    if (store.hasProfile(structureTarget)) {
-                        applyRules(structureTarget, loot);
-                    }
+            }
+            if (inside) {
+                String structureId = structure.getKey().toString().toLowerCase(Locale.ROOT);
+                String structureTarget = TargetKey.of(TargetType.STRUCTURE, structureId);
+                if (store.hasProfile(structureTarget)) {
+                    applyRules(structureTarget, loot);
                 }
             }
         }
-
-        event.setLoot(loot);
     }
 
     private @NotNull Set<String> structureAliasesForLootTable(@NotNull String lootTableId) {
